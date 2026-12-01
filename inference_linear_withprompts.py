@@ -261,7 +261,13 @@ def get_pipe(model_name, device=None, low_vram=True):
 
 
         print(end="\tLOADING LORA WEIGHTS...",flush=True)
-        pipe.load_lora_weights(lora_path)
+        # Explicit filename avoids offline-mode weight-name discovery.
+        local_lora = Path(lora_path)
+        pipe.load_lora_weights(
+            str(local_lora.parent),
+            weight_name=local_lora.name,
+            local_files_only=True,
+        )
         print("DONE!")
 
     if device is None:
