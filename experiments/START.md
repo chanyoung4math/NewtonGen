@@ -49,7 +49,7 @@ BC/MS implementation and installation, SAM2 weights, and evaluation paths requir
 - Importing the script executes NND/NoiseWarp, so preflight never imports it.
 - The seed is set after NoiseWarp.
 - Dependency setup has been revised: the global PyTorch-only index was removed, torchdiffeq was added, and oldest-supported-numpy was replaced with the runtime dependency numpy.
-- torch==2.5.1 and torchvision==0.20.1 are pinned to retain the upstream PyTorch baseline. Other dependencies remain unpinned; full video inference compatibility has not been validated.
+- torch==2.5.1 and torchvision==0.20.1 are pinned to retain the upstream PyTorch baseline. The Hugging Face stack is pinned as described below; full video inference compatibility has not been validated.
 - git/CommonSource is runtime dependency code located through rp; retain it.
 - Distinguish NND prediction interval DT from output video FPS.
 
@@ -105,10 +105,8 @@ Record total and per-stage runtime; synchronize CUDA before timing boundaries an
 Save status and error logs even on failure, and specify whether model loading is included in timing.
 Before generation, check physical time versus video playback time and the mismatch between downward initial velocity and prompts describing an initial rise.
 
-## Initial installation on the reported RTX A6000 server
+## Initial installation
 
-The user reported driver 580.126.09 and eight RTX A6000 GPUs on 2026-12-01.
-GPUs 3–7 were idle at that snapshot; verify availability before running.
 Install the official PyTorch 2.5.1 CUDA 12.4 wheels in an isolated Python 3.10 environment.
 The CUDA 13.0 label in nvidia-smi does not require installing a CUDA 13.0 PyTorch build.
 
@@ -128,3 +126,43 @@ Stop at any installation error and retain its output. pip check validates declar
 No installation or GPU inference has been tested on the target server yet.
 The rp/CommonSource setup and model asset paths are separate steps and may still fail preflight after package installation.
 References: https://pytorch.org/get-started/previous-versions/ and https://docs.nvidia.com/deploy/cuda-compatibility/
+
+## Video dependency compatibility
+
+Diffusers 0.41.0 calls torch.accelerator, which is absent from PyTorch 2.5.1.
+Keep the existing PyTorch baseline and install the revised requirements:
+diffusers 0.32.2, transformers 4.49.0, accelerate 1.2.1, peft 0.14.0,
+huggingface-hub 0.28.1, and tokenizers 0.21.0.
+
+Tagged dependency declarations were checked for consistency. Diffusers v0.32.2 provides CogVideoXPipeline and its torch_utils.py does not call torch.accelerator.
+These are proposed reproduction pins, not an author-published lockfile. Runtime imports and video generation still require validation.
+
+Sources:
+- https://github.com/huggingface/diffusers/blob/v0.32.2/setup.py
+- https://github.com/huggingface/diffusers/blob/v0.32.2/src/diffusers/utils/torch_utils.py
+- https://github.com/huggingface/transformers/blob/v4.49.0/setup.py
+- https://github.com/huggingface/peft/blob/v0.14.0/setup.py
+
+```bash
+git pull --ff-only
+python -m pip install -r requirements.txt
+python -m pip check
+HF_HUB_OFFLINE=1 python - <<'PY'
+import torch
+import diffusers
+import transformers
+import peft
+import accelerate
+from diffusers import (
+    CogVideoXPipeline, AutoencoderKLCogVideoX,
+    CogVideoXImageToVideoPipeline, CogVideoXTransformer3DModel,
+)
+from transformers import T5EncoderModel
+print("torch:", torch.__version__)
+print("diffusers:", diffusers.__version__)
+print("transformers:", transformers.__version__)
+print("peft:", peft.__version__)
+print("accelerate:", accelerate.__version__)
+print("Video pipeline imports: PASS")
+PY
+```
