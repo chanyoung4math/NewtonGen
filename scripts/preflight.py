@@ -76,14 +76,10 @@ def main():
         "model_dir": str(args.model_dir) if args.model_dir else None,
         "lora": str(args.lora) if args.lora else None,
         "A": {"status": "ready_for_paper_review", "note": "No GPU needed; see experiments/START.md"},
-        "B": {"status": "blocked_pending_single_scene_adapter",
+        "B": {"status": "blocked" if blockers else "ready_for_single_scene_attempt",
               "environment_blockers": blockers,
-              "code_blockers": [
-                  "Original script has placeholder NND/CogVideoX/LoRA paths.",
-                  "Original script generates 3 configurations x 10 prompts.",
-                  "Seed is set after NoiseWarp; seed before all stochastic stages.",
-                  "Single-scene adapter and generation time/peak VRAM logging are not implemented."
-              ]},
+              "runner": "scripts/run_parabolic.py",
+              "note": "Environment/presence checks only. Use the runner with --check-only, then attempt generation."},
         "scope": "Presence/metadata checks only; no model loading, download or generation. Model index presence does not validate complete weights or API compatibility.",
         "generation_seconds": None, "generation_peak_vram_bytes": None,
         "preflight_seconds": time.perf_counter() - started,
@@ -91,10 +87,11 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
     print("Report:", args.output)
-    print("A: ready for paper review; B: blocked pending single-scene adapter")
+    print("A: ready for paper review; B:", report["B"]["status"])
     for blocker in blockers:
         print("-", blocker)
-    return 1  # B is deliberately not advertised as runnable yet.
+    return 1 if blockers else 0
 
 if __name__ == "__main__":
     sys.exit(main())
+

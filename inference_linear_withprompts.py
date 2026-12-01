@@ -1,6 +1,6 @@
 import os
-os.environ['HF_HOME'] = ''
-os.environ['TRANSFORMERS_CACHE'] = ''
+# Preserve the caller's Hugging Face cache configuration.
+EXPERIMENT = globals().get("EXPERIMENT")
 
 import torch
 import numpy as np
@@ -10,7 +10,13 @@ from models.nnd import NewtonODELatent
 import rp
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-MODEL_PATH = Path("to/learned_dynamics/learnedODE_parabolic_motion.pth")
+MODEL_PATH = Path(EXPERIMENT["nnd_weights"] if EXPERIMENT else "to/learned_dynamics/learnedODE_parabolic_motion.pth")
+OUTPUT_ROOT = Path(EXPERIMENT["output_dir"] if EXPERIMENT else "inference/3dmove")
+if EXPERIMENT:
+    import random
+    torch.manual_seed(EXPERIMENT["seed"])
+    np.random.seed(EXPERIMENT["seed"])
+    random.seed(EXPERIMENT["seed"])
 
 
 config_list = [
@@ -38,6 +44,10 @@ config_list = [
 ]
 
 
+if EXPERIMENT:
+    config_list = [config_list[EXPERIMENT["config_index"]]]
+    EXPERIMENT["resolved_config"] = config_list[0].copy()
+
 # ---------------- STEP 1: Predict the future physical states by NND ----------------
 T_pred = 48   # 48 time stamps we need to predict
 H, W = 240, 360
@@ -64,7 +74,7 @@ for cfg in config_list:
         dynamics = model(z0, ts)
     dynamics = dynamics.squeeze(0).cpu().numpy()
 
-    out_dir = Path(f"inference/3dmove/{cfg['output_name']}")
+    out_dir = OUTPUT_ROOT / cfg["output_name"]
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.save(torch.from_numpy(dynamics), out_dir / f"inference_dynamics_{cfg['output_name']}.pt")
     np.save(out_dir / f"dynamics_{cfg['output_name']}_world.npy", dynamics[:, :9])
@@ -150,7 +160,7 @@ for cfg in config_list:
         visualize=True,
         save_files=True,
         noise_channels=16,
-        output_folder=f"inference/3dmove/NoiseWarp_{cfg['output_name']}",
+        output_folder=str(OUTPUT_ROOT / f"NoiseWarp_{cfg['output_name']}"),
         resize_frames=1,
         resize_flow=1,
         downscale_factor=4,
@@ -175,7 +185,7 @@ import rp.git.CommonSource.noise_warp as nw
 
 import random
 
-seed = 100
+seed = EXPERIMENT["seed"] if EXPERIMENT else 100
 torch.manual_seed(seed)
 np.random.seed(seed)
 random.seed(seed)
@@ -193,12 +203,12 @@ random.seed(seed)
 #)
 
 pipe_ids = dict(
-    T2V5B="/home/to/THUT2V5b/ckpts/",
+    T2V5B=EXPERIMENT["model_dir"] if EXPERIMENT else "/home/to/THUT2V5b/ckpts/",
 )
 
 # From a bird's-eye view, a serene scene unfolds: a herd of deer gracefully navigates shallow, warm-hued waters, their silhouettes stark against the earthy tones. The deer, spread across the frame, cast elongated, well-defined shadows that accentuate their antlers, creating a mesmerizing play of light and dark. This aerial perspective captures the tranquil essence of the setting, emphasizing the harmonious contrast between the deer and their mirror-like reflections on the water's surface. The composition exudes a peaceful stillness, yet the subtle movement suggested by the shadows adds a dynamic layer to the natural beauty and symmetry of the moment.
 lora_urls = dict(
-    T2V5B_blendnorm_i18000_DATASET_lora_weights   = '/home/to/lora_models/T2V5B_blendnorm_i18000_DATASET_lora_weights.safetensors',
+    T2V5B_blendnorm_i18000_DATASET_lora_weights = EXPERIMENT['lora'] if EXPERIMENT else '/home/to/lora_models/T2V5B_blendnorm_i18000_DATASET_lora_weights.safetensors',
 )
 
 
@@ -669,13 +679,18 @@ if __name__ == "__main__":
 
 
 
+    if EXPERIMENT:
+        selected_prompt = prompt_list[EXPERIMENT["prompt_index"]]
+        EXPERIMENT["prompt"] = selected_prompt
+        prompt_list = [selected_prompt]
+
     outputs = []
 
     for cfg in config_list:
-        sample_path = f"inference/3dmove/NoiseWarp_{cfg['output_name']}" 
+        sample_path = str(OUTPUT_ROOT / f"NoiseWarp_{cfg['output_name']}") 
 
         for i, prompt in enumerate(prompt_list):
-            output_mp4_path = f"inference/3dmove/{cfg['output_name']}_prompt{i+1}.mp4"
+            output_mp4_path = str(OUTPUT_ROOT / "video.mp4") if EXPERIMENT else str(OUTPUT_ROOT / f"{cfg['output_name']}_prompt{i+1}.mp4")
 
             print(f"Processing config {cfg['output_name']} with prompt {i+1}")
 
@@ -686,7 +701,7 @@ if __name__ == "__main__":
                 degradation=0.5,
                 model_name="T2V5B_blendnorm_i18000_DATASET_lora_weights",
                 low_vram=True,
-                device=None,
+                device="cuda:0" if EXPERIMENT else None,
                 noise_downtemp_interp="nearest",
                 image=None,
                 num_inference_steps=30,
@@ -696,6 +711,7 @@ if __name__ == "__main__":
             outputs.append(out)
 
     print("All videos generated.")
+
 
 
 
