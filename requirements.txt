@@ -6,17 +6,21 @@ rp
 torch==2.5.1
 torchvision==0.20.1
 torchdiffeq
-diffusers
+diffusers==0.32.2
 einops
 easydict
-transformers
-accelerate
+transformers==4.49.0
+accelerate==1.2.1
 numpy
 sentencepiece
-peft
+peft==0.14.0
 opencv-contrib-python
 imageio-ffmpeg
 fire
 moviepy
 icecream
 matplotlib
+
+# Keep the Hugging Face stack aligned with Transformers 4.49.
+huggingface-hub==0.28.1
+tokenizers==0.21.0
