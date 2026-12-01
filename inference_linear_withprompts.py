@@ -9,7 +9,7 @@ from matplotlib.path import Path as MplPath
 from models.nnd import NewtonODELatent
 import rp
 
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 MODEL_PATH = Path(EXPERIMENT["nnd_weights"] if EXPERIMENT else "to/learned_dynamics/learnedODE_parabolic_motion.pth")
 OUTPUT_ROOT = Path(EXPERIMENT["output_dir"] if EXPERIMENT else "inference/3dmove")
 if EXPERIMENT:
@@ -156,6 +156,7 @@ for cfg in config_list:
     video = np.zeros((T_minus_1 + 1, H, W, 3), dtype=np.uint8)
     noisewarp_out = nw.get_noise_from_video(
         video,
+        device=DEVICE,  # Use the same logical device as NND; respect CUDA_VISIBLE_DEVICES.
         remove_background=False,
         visualize=True,
         save_files=True,
