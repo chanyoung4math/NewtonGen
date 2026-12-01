@@ -1,13 +1,17 @@
---index-url https://download.pytorch.org/whl/cu118
+# Install CUDA-enabled PyTorch first (Python 3.10):
+# python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
+# Then install this file from the normal package index.
+# This is a dependency list, not a fully validated environment lock.
 rp
-torch 
-torchvision
+torch==2.5.1
+torchvision==0.20.1
+torchdiffeq
 diffusers
 einops
 easydict
 transformers
 accelerate
-oldest-supported-numpy
+numpy
 sentencepiece
 peft
 opencv-contrib-python
