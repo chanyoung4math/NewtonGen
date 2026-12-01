@@ -48,10 +48,8 @@ BC/MS implementation and installation, SAM2 weights, and evaluation paths requir
 - The original script runs 3 configurations x 10 prompts = 30 videos.
 - Importing the script executes NND/NoiseWarp, so preflight never imports it.
 - The seed is set after NoiseWarp.
-- requirements.txt omits torchdiffeq.
-- requirements.txt sets the global package index to the PyTorch cu118 index.
-  The upstream README recommended Python 3.10 / PyTorch 2.5.1 / CUDA 12.6.
-  Decide on installation commands after inspecting the server environment.
+- Dependency setup has been revised: the global PyTorch-only index was removed, torchdiffeq was added, and oldest-supported-numpy was replaced with the runtime dependency numpy.
+- torch==2.5.1 and torchvision==0.20.1 are pinned to retain the upstream PyTorch baseline. Other dependencies remain unpinned; full video inference compatibility has not been validated.
 - git/CommonSource is runtime dependency code located through rp; retain it.
 - Distinguish NND prediction interval DT from output video FPS.
 
@@ -106,3 +104,27 @@ Accept model/output paths and set the seed before NoiseWarp.
 Record total and per-stage runtime; synchronize CUDA before timing boundaries and capture PyTorch max_memory_allocated/reserved.
 Save status and error logs even on failure, and specify whether model loading is included in timing.
 Before generation, check physical time versus video playback time and the mismatch between downward initial velocity and prompts describing an initial rise.
+
+## Initial installation on the reported RTX A6000 server
+
+The user reported driver 580.126.09 and eight RTX A6000 GPUs on 2026-12-01.
+GPUs 3–7 were idle at that snapshot; verify availability before running.
+Install the official PyTorch 2.5.1 CUDA 12.4 wheels in an isolated Python 3.10 environment.
+The CUDA 13.0 label in nvidia-smi does not require installing a CUDA 13.0 PyTorch build.
+
+```bash
+# Skip creation if this environment already exists.
+conda create -n newtongen python=3.10 -y
+conda activate newtongen
+git pull --ff-only
+python -m pip install --upgrade pip
+python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
+python -m pip install -r requirements.txt
+python -m pip check
+CUDA_VISIBLE_DEVICES=3 python scripts/preflight.py --output runs/preflight.json
+```
+
+Stop at any installation error and retain its output. pip check validates declared package dependencies, not end-to-end runtime behavior.
+No installation or GPU inference has been tested on the target server yet.
+The rp/CommonSource setup and model asset paths are separate steps and may still fail preflight after package installation.
+References: https://pytorch.org/get-started/previous-versions/ and https://docs.nvidia.com/deploy/cuda-compatibility/
