@@ -1,65 +1,108 @@
-# A/B 시작 기록
+# Experiment startup and evaluation notes
 
-기준 커밋: 2915a7ea3d5b56c286034a5060d9fc90627c8015.
-논문: https://arxiv.org/html/2509.21309v2 (Sections 5, Appendix D).
-상태: A 문헌 정리 시작 가능. B 서버 환경 미확인, 영상 생성 미실행.
+Repository documentation, experiment notes, and evaluation reports are written in English.
 
-## A: 평가 지표와 실험의 1차 정리
+Baseline commit: 2915a7ea3d5b56c286034a5060d9fc90627c8015.
+Paper: https://arxiv.org/html/2509.21309v2 (Section 5 and Appendix D).
+Status: A can start with a literature review. B has not been run on the target server.
 
-| 지표 | 정의/입력 | 한계 |
+## Required assets by stage
+
+| Stage | Required model weights |
+|---|---|
+| A: paper review | None |
+| Environment preflight | None; absent or unspecified assets are recorded |
+| NND trajectory prediction only | Parabolic NND checkpoint already included in learned_dynamics; Python dependencies still required |
+| B: conditioned video generation | Included NND checkpoint, external CogVideoX-5B model directory, and Go-with-the-Flow LoRA weights |
+| Later: video trajectory extraction and PIS | SAM2 setup and weights; not checked by the current preflight |
+
+CogVideoX-5B and the Go-with-the-Flow LoRA are components of the generation pipeline, not additional comparison baselines. Sora, Veo3, Wan2.2, and PhyT2V are not required for our first experiment. No retraining is required to start inference with the provided checkpoints.
+
+External assets referenced by the upstream README:
+- CogVideoX-5B: https://huggingface.co/zai-org/CogVideoX-5b
+- Go-with-the-Flow: https://huggingface.co/Eyeline-Labs/Go-with-the-Flow
+- LoRA filename: T2V5B_blendnorm_i18000_DATASET_lora_weights.safetensors
+
+## A: initial evaluation review
+
+| Metric | Definition / input | Limitations |
 |---|---|---|
-| PIS | 1/(1+std(C)/(abs(mean(C))+epsilon)); SAM2 마스크에서 추출한 운동량 시계열. 포물선은 vx, ay | 일정한 값인지 평가하며 목표 속도/중력/궤적 일치를 보장하지 않음. 추적·미분 노이즈에 민감 |
-| BC | VBench background consistency; 생성 영상 | 배경 일관성이지 물리 정확도나 종합 화질이 아님 |
-| MS | VBench motion smoothness; 생성 영상 | 부드러운 운동도 물리적으로 틀릴 수 있음 |
-| Normalized absolute error | Table 2의 NND 예측 상태 대 기준 상태 오차 | 영상 생성 오차와 구분. 정확한 정규화 방식은 재현 전 추가 확인 |
+| PIS | 1/(1+std(C)/(abs(mean(C))+epsilon)); motion quantities extracted from SAM2 masks. For parabolic motion: vx and ay | Tests invariance, not agreement with target velocity, gravity, or trajectory. Sensitive to tracking and differentiation noise |
+| BC | VBench background consistency; generated video | Measures background consistency, not physical accuracy or overall visual quality |
+| MS | VBench motion smoothness; generated video | Smooth motion can still be physically incorrect |
+| Normalized absolute error | NND predicted physical states versus reference states in Table 2 | Separate from video generation error. Confirm the exact normalization before reproduction |
 
-주요 실험: 12개 운동 × 운동별 24 prompts, Sora/Veo3/CogVideoX-5B/Wan2.2/PhyT2V 비교;
-초기 상태 조절; MLP 제거·학습 데이터 10/100/500 ablation; 실제 낙하 영상 학습.
-기준 시뮬레이션 영상의 점수와, 기준 궤적을 동일 생성기에 입력하는 oracle 비교는 별개다.
+Main experiments: 12 motion types with 24 prompts per type; comparisons with Sora, Veo3, CogVideoX-5B, Wan2.2, and PhyT2V; initial-state control; ablations removing the MLP and using 10/100/500 training examples; training on real falling videos.
+Scoring reference simulation videos differs from feeding reference trajectories into the same video generator as an oracle control.
 
-코드: evaluation_PIS/sam2_pipeline.py → masked_physical_features_pis.py.
-포물선 motion_type=4. 구현은 평활화·양 끝 3프레임 제거 후 유효 구간에서 6프레임을 선택한다.
-마스크 누락 시 0이 삽입되므로 추적 품질을 별도로 확인할 것.
-PIS 코드의 실제 계산은 abs(mean)을 사용한다.
-BC/MS 구현·설치, SAM2 가중치 및 평가 경로는 후속 확인 대상.
+Code: evaluation_PIS/sam2_pipeline.py followed by masked_physical_features_pis.py.
+Parabolic motion uses motion_type=4. The implementation smooths features, trims three frames at each end, then selects six frames from the valid region.
+Missing contours insert zeros; assess tracking quality separately.
+The actual PIS calculation uses abs(mean).
+BC/MS implementation and installation, SAM2 weights, and evaluation paths require follow-up verification.
 
-## B: 현재 실행 장애물
+## B: current execution blockers
 
-- 실제 파일명은 inference_linear_withprompts.py (소문자 linear).
-- NND/CogVideoX/LoRA 경로가 placeholder다.
-- 원본은 설정 3개 × prompt 10개 = 영상 30개를 실행한다.
-- 파일 import만으로 NND/NoiseWarp가 실행되므로 점검에서 import하지 않는다.
-- seed가 NoiseWarp 뒤에서 설정된다.
-- requirements.txt에는 torchdiffeq가 빠져 있다.
-- requirements.txt의 전체 index가 PyTorch cu118 주소로 지정되어 있다.
-  기존 README 권장 환경은 Python 3.10 / PyTorch 2.5.1 / CUDA 12.6이었다.
-  무작정 일괄 설치하기 전에 서버 환경에 맞춰 설치 방식을 결정할 것.
-- 제공 git/CommonSource는 rp 내부에서 찾는 실행 의존 코드다. 삭제하지 않는다.
-- NND 예측 시간 간격 DT와 출력 영상 FPS를 구분해야 한다.
+- The actual filename is inference_linear_withprompts.py (lowercase linear).
+- NND, CogVideoX, and LoRA paths contain placeholders.
+- The original script runs 3 configurations x 10 prompts = 30 videos.
+- Importing the script executes NND/NoiseWarp, so preflight never imports it.
+- The seed is set after NoiseWarp.
+- requirements.txt omits torchdiffeq.
+- requirements.txt sets the global package index to the PyTorch cu118 index.
+  The upstream README recommended Python 3.10 / PyTorch 2.5.1 / CUDA 12.6.
+  Decide on installation commands after inspecting the server environment.
+- git/CommonSource is runtime dependency code located through rp; retain it.
+- Distinguish NND prediction interval DT from output video FPS.
 
-## 서버 점검
+## Running preflight on the server
 
-저장소 루트에서 원하는 Python 환경을 활성화한 뒤:
+Activate the intended Python environment and run from the repository root:
 
 ```bash
 python scripts/preflight.py --output runs/preflight.json
 ```
 
-이미 모델이 있다면 실제 경로를 지정한다:
+If model assets are already available, pass their actual local paths:
 
 ```bash
 python scripts/preflight.py --model-dir /actual/path/CogVideoX-5b --lora /actual/path/weights.safetensors --output runs/preflight.json
 ```
 
-자동 설치·다운로드·영상 생성은 하지 않는다. JSON을 공유하면 다음 수정 범위를 결정할 수 있다.
-현재 B 실행 adapter가 없으므로 종료 코드 1은 의도된 결과다.
-model_index.json 존재 확인은 전체 가중치·API 호환성 검증이 아니다.
-기록된 GPU 전체 메모리는 최대 사용 VRAM이 아니다.
+The script does not install packages, download weights, or generate video.
+Running without weights is supported: it records missing or unspecified assets.
+It does not search the disk or Hugging Face cache automatically.
 
-## 다음 변경 (아직 미구현)
+### What the JSON records
 
-설정 1개·prompt 1개만 실행하도록 원본에 작은 옵션 추가.
-모델 경로와 출력 경로 전달, NoiseWarp 이전 seed 설정.
-전체 실행 및 단계별 시간, CUDA 동기화 후 PyTorch max_memory_allocated/reserved 기록.
-실패해도 상태·오류 로그 저장. 모델 로딩 포함 여부를 명시.
-첫 생성 전 물리 시간/영상 시간, 하강 초기속도와 상승을 요구하는 prompt의 일치 확인.
+| Field | Check or recorded value | Scope |
+|---|---|---|
+| timestamp_utc, python, platform | Check time, active interpreter version, platform | Describes the environment running the script |
+| git, git_status | Commit SHA and working-tree status | Records local modifications as well as the revision |
+| packages | Installed distribution versions | Metadata lookup, not an import/compatibility test; null means no metadata found under that distribution name |
+| gpu_probe | Imports PyTorch; checks CUDA availability, visible GPU names and total VRAM | Does not load the video model or measure its memory needs |
+| nvidia_smi | GPU names, total memory, driver version | Records command errors if unavailable |
+| rp_probe | Imports rp and locates both noise_warp modules | Does not execute NoiseWarp or validate all its transitive dependencies |
+| paths.nnd_weights | Checks for the included parabolic checkpoint file | Does not load or validate checkpoint contents |
+| paths.model_index | Checks model_index.json under --model-dir | False if no path was supplied, even if the model exists elsewhere; does not validate all model files |
+| paths.lora | Checks that --lora points to a file | Does not validate the weights |
+| paths.pis_code | Checks for the PIS feature script | Does not check SAM2 or prove evaluation is runnable |
+| model_dir, lora | User-supplied paths | Metadata only |
+| A.status | Fixed ready_for_paper_review label | Not an automated scientific evaluation |
+| B.status, B.code_blockers | Fixed current implementation status and known code blockers | Not dynamically inferred from the source code |
+| B.environment_blockers | Missing metadata, paths, or failed probes | Diagnostic leads, not a complete compatibility assessment |
+| preflight_seconds | Time spent on checks before writing the report | Not generation time |
+| generation_seconds, generation_peak_vram_bytes | Currently null | Not measured yet |
+
+Probe results include returncode, stdout, stderr, or an error message.
+Total GPU memory is capacity, not free VRAM or peak usage.
+The script currently always exits with code 1 because the single-scene adapter remains unimplemented, even if environment probes pass.
+The report is intentionally a preparation checklist, not a runnable/not-runnable certification.
+
+## Next changes (not implemented)
+
+Add small options to run one configuration and one prompt.
+Accept model/output paths and set the seed before NoiseWarp.
+Record total and per-stage runtime; synchronize CUDA before timing boundaries and capture PyTorch max_memory_allocated/reserved.
+Save status and error logs even on failure, and specify whether model loading is included in timing.
+Before generation, check physical time versus video playback time and the mismatch between downward initial velocity and prompts describing an initial rise.

@@ -2,7 +2,7 @@
 
 ![NewtonGen Example](project_page/teaser.png)
 
-[실험 시작 및 평가 메모](experiments/START.md)
+[Experiment startup and evaluation notes](experiments/START.md)
 
 ```bash
 python scripts/preflight.py --output runs/preflight.json
